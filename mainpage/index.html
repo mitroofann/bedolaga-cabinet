@@ -135,6 +135,16 @@
   }
   .btn-secondary:hover { background: rgba(255,255,255,.14); transform: translateY(-1px); }
 
+  .btn-telegram {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    background: #229ED9; color: #fff;
+    font-weight: 600; font-size: 16px;
+    padding: 12px 24px; border-radius: 12px;
+    transition: filter .2s, transform .2s;
+  }
+  .btn-telegram:hover { filter: brightness(110%); transform: translateY(-1px); }
+  .btn-telegram:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
   .btn-white {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     background: #fff; color: #323233;
@@ -259,7 +269,10 @@
               </div>
               <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center lg:justify-start items-stretch sm:items-center animate-fade-in max-w-md sm:max-w-none mx-auto lg:mx-0" style="animation-delay:.2s">
                 <a class="btn-primary cta-shine w-full sm:w-auto text-base sm:text-lg !px-8 !py-3.5" href="https://cabinet.bulkavpn.net/buy/now?intent=trial">Попробовать за 10 ₽</a>
-                <a class="btn-secondary w-full sm:w-auto text-base sm:text-lg !px-8 !py-3.5" href="https://cabinet.bulkavpn.net/login">Войти в аккаунт</a>
+                <a class="btn-telegram w-full sm:w-auto text-base sm:text-lg !px-8 !py-3.5" href="https://t.me/vpnbulka_bot" data-telegram-campaign>
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.4 4.6 18.2 20c-.2 1.1-.8 1.4-1.7.9l-4.7-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.8 8.8-8c.4-.3-.1-.5-.6-.2L5.9 14 1.3 12.6c-1-.3-1-1 .2-1.5L19.4 4c.8-.3 1.6.2 2 0Z"/></svg>
+                  Telegram Bot
+                </a>
               </div>
               <!-- Метрики -->
               <div class="grid grid-cols-3 gap-3 sm:gap-8 mt-10 max-w-xl mx-auto lg:mx-0 animate-fade-in" style="animation-delay:.25s">
@@ -361,7 +374,7 @@
                 <ul class="space-y-2 text-sm text-bulka-text-gray">
                   <li class="flex gap-2"><span class="text-bulka-green shrink-0">✓</span>Аптайм 99,9% — сервис всегда на месте</li>
                   <li class="flex gap-2"><span class="text-bulka-green shrink-0">✓</span>Мониторинг 24/7, быстро реагируем на сбои</li>
-                  <li class="flex gap-2"><span class="text-bulka-green shrink-0">✓</span>Запасные локации на случай блокировок</li>
+                  <li class="flex gap-2"><span class="text-bulka-green shrink-0">✓</span>Запасные локации на случай поломок</li>
                 </ul>
               </div>
               <div class="card reveal flex flex-col">
@@ -383,7 +396,7 @@
             <div class="text-center max-w-2xl mx-auto mb-10 sm:mb-14 reveal">
               <div class="text-bulka-yellow font-bold text-xs tracking-[.2em] uppercase mb-3">Что мы предлагаем</div>
               <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-3">Сервер, который просто работает</h2>
-              <p class="text-base sm:text-lg text-bulka-text-gray">Мы убрали всё лишнее: вы получаете быстрый и стабильный доступ без настроек, ограничений и сюрпризов.</p>
+              <p class="text-base sm:text-lg text-bulka-text-gray">Мы убрали всё лишнее: вы получаете быстрый и стабильный доступ без сложных настроек и сюрпризов.</p>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               <div class="card reveal">
@@ -394,14 +407,14 @@
                   <span class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center" style="background:rgba(232,163,61,.14);border-color:rgba(232,163,61,.4);color:#E8A33D">РФ</span>
                 </div>
                 <h3 class="text-lg font-bold text-white mb-2">Российские сервисы — без сбоев</h3>
-                <p class="text-sm text-bulka-text-gray">Сбер, Озон, Wildberries, Госуслуги и другие сервисы открываются корректно — сервер не вызывает блокировок.</p>
+                <p class="text-sm text-bulka-text-gray">Сбер, Озон, Wildberries, Госуслуги и другие сервисы открываются корректно — vpn не мешает работе</p>
               </div>
               <div class="card reveal">
                 <div class="w-10 h-10 rounded-xl border flex items-center justify-center mb-4" style="background:rgba(240,137,93,.12);border-color:rgba(240,137,93,.32);color:#F0895D">
                   <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4.5" fill="currentColor"/><path d="M10 9 L15.5 12 L10 15 Z" fill="#1C1C1C"/></svg>
                 </div>
                 <h3 class="text-lg font-bold text-white mb-2">Медиа без рекламы</h3>
-                <p class="text-sm text-bulka-text-gray">Стабильный доступ к видеоплатформам, включая YouTube — плавное воспроизведение без рекламных вставок.</p>
+                <p class="text-sm text-bulka-text-gray">Стабильный доступ к видеоплатформам, включая самы популярные — плавное воспроизведение без рекламных вставок.</p>
               </div>
               <div class="card reveal">
                 <div class="w-10 h-10 rounded-xl border flex items-center justify-center mb-4" style="background:rgba(107,182,232,.12);border-color:rgba(107,182,232,.32);color:#6BB6E8">
@@ -448,7 +461,7 @@
                   </svg>
                 </div>
                 <h3 class="text-lg font-bold text-white mb-2">Разные протоколы</h3>
-                <p class="text-sm text-bulka-text-gray">Поддерживаем разные протоколы, чтобы соединение работало безотказно у любого провайдера и на любом устройстве.</p>
+                <p class="text-sm text-bulka-text-gray">Поддерживаем разные протоколы, чтобы соединение работало безотказно на любом устройстве</p>
               </div>
               <div class="card reveal">
                 <div class="flex flex-wrap gap-2 mb-4">
@@ -679,7 +692,7 @@
           <div class="max-w-5xl mx-auto reveal rounded-3xl md:rounded-bulka p-6 sm:p-12 text-center relative overflow-hidden bg-bulka-yellow">
             <img src="assets/hex-dark.svg" alt="" class="hidden sm:block absolute -right-6 -bottom-8 w-40 md:w-52 rotate-12 pointer-events-none animate-float-slow">
             <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold text-bulka-bg relative z-10">Готов попробовать Bulka VPN?</h2>
-            <p class="text-bulka-bg/80 mt-3 mb-6 text-base sm:text-lg relative z-10">Откройте для себя интернет без границ — быстрый, стабильный и надёжный доступ уже сегодня.</p>
+            <p class="text-bulka-bg/80 mt-3 mb-6 text-base sm:text-lg relative z-10">Защитите свои данные в сети интернет — быстрый, стабильный и надёжный доступ уже сегодня.</p>
             <div class="relative z-10 flex justify-center mb-7 px-2">
               <div class="inline-flex items-center gap-2 sm:gap-3 rounded-2xl bg-[#3a2a18] text-white/85 px-4 py-2.5 sm:px-5 text-xs sm:text-sm font-medium leading-snug max-w-2xl text-left">
                 <span class="text-base sm:text-lg leading-none shrink-0">🍩</span>
@@ -994,10 +1007,17 @@
       }
     }
 
-    // Append campaign to all cabinet links
+    // Forward campaign to cabinet links and the Telegram bot
     function appendCampaignToLinks() {
       const campaign = captureCampaign() || getStoredCampaign();
       if (!campaign) return;
+
+      const telegramLink = document.querySelector('[data-telegram-campaign]');
+      if (telegramLink) {
+        const url = new URL(telegramLink.href);
+        url.searchParams.set('start', campaign);
+        telegramLink.href = url.toString();
+      }
 
       const links = document.querySelectorAll('a[href*="cabinet.bulkavpn.net"]');
       links.forEach(function(link) {
