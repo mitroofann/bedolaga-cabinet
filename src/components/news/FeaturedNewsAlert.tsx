@@ -1,7 +1,6 @@
 import { memo, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { NewsIcon } from '@/components/icons';
 
 /**
  * [Форк] Закреплённая (featured) новость — узкой полосой над заголовком
@@ -83,11 +82,6 @@ export const FeaturedNewsAlert = memo(function FeaturedNewsAlert({
       <span aria-hidden className="h-8 w-[3px] shrink-0 rounded-full bg-accent-400" />
 
       <div className="min-w-0 flex-1">
-        <div className="mb-0.5 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-accent-400">
-          <NewsIcon className="h-3 w-3 shrink-0" />
-          <span className="shrink-0">{t('news.important', 'Важное')}</span>
-        </div>
-
         <p className="truncate text-sm font-semibold text-dark-100 transition-colors group-hover:text-white">
           {title}
         </p>
