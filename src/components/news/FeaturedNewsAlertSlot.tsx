@@ -33,7 +33,6 @@ export function FeaturedNewsAlertSlot() {
       slug={news.slug}
       title={news.title}
       excerpt={news.excerpt}
-      category={news.category}
       publishedAt={news.published_at}
     />
   );

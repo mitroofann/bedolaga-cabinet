@@ -38,7 +38,6 @@ interface FeaturedNewsAlertProps {
   slug: string;
   title: string;
   excerpt: string | null;
-  category: string;
   publishedAt: string | null;
 }
 
@@ -47,7 +46,6 @@ export const FeaturedNewsAlert = memo(function FeaturedNewsAlert({
   slug,
   title,
   excerpt,
-  category,
   publishedAt,
 }: FeaturedNewsAlertProps) {
   const { t, i18n } = useTranslation();
@@ -88,12 +86,6 @@ export const FeaturedNewsAlert = memo(function FeaturedNewsAlert({
         <div className="mb-0.5 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-accent-400">
           <NewsIcon className="h-3 w-3 shrink-0" />
           <span className="shrink-0">{t('news.important', 'Важное')}</span>
-          {category && (
-            <>
-              <span className="text-dark-600">•</span>
-              <span className="truncate text-dark-500">{category}</span>
-            </>
-          )}
         </div>
 
         <p className="truncate text-sm font-semibold text-dark-100 transition-colors group-hover:text-white">

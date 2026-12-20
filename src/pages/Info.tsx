@@ -393,6 +393,9 @@ export default function Info() {
     ];
 
     const visibleBuiltinTabs = builtinTabs.filter((tab) => {
+      // [Форк] Новостная вкладка не есть в /info/visibility — не даём фильтру
+      // скрыть её через undefined.
+      if (tab.id === FORK_NEWS_TAB) return true;
       if (tab.id === 'loyalty') return true;
       if (tabReplacements?.[tab.id as ReplacesTab]) return true;
       if (!visibility) return true;
@@ -406,6 +409,15 @@ export default function Info() {
 
     return [...visibleBuiltinTabs, ...customTabs];
   }, [visibility, tabReplacements, extraPages, locale, t, hasNews]);
+
+  // [Форк] Новости — вкладка по умолчанию: открываем её, как только она
+  // появилась, если пользователь ещё не переключал вкладку и не пришёл по
+  // ?tab=… из ссылки.
+  const userPickedTabRef = useRef(false);
+  useEffect(() => {
+    if (userPickedTabRef.current || requestedTab) return;
+    if (hasNews) setActiveTab(FORK_NEWS_TAB);
+  }, [hasNews, requestedTab]);
 
   // [Форк] ?tab=… из адреса перекрывает текущее состояние, пока пользователь
   // сам не переключит вкладку.
@@ -800,7 +812,10 @@ export default function Info() {
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              userPickedTabRef.current = true;
+              setActiveTab(tab.id);
+            }}
             className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
               activeTab === tab.id
                 ? 'bg-accent-500 text-on-accent'
