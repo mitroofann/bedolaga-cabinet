@@ -1,5 +1,6 @@
 import { uiLocale } from '@/utils/uiLocale';
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PiCaretDown } from 'react-icons/pi';
@@ -9,7 +10,17 @@ import { formatContent } from '../utils/legalContent';
 import { infoPagesApi } from '../api/infoPages';
 import { promoApi, type LoyaltyTierInfo } from '../api/promo';
 import type { FaqItem, ReplacesTab } from '../api/infoPages';
-import { DocumentIcon, InfoIcon, QuestionIcon, ShieldIcon, StarIcon } from '@/components/icons';
+import {
+  DocumentIcon,
+  InfoIcon,
+  NewsIcon,
+  QuestionIcon,
+  ShieldIcon,
+  StarIcon,
+} from '@/components/icons';
+// [Форк] Вкладка «Новости» и общий кэш новостного фида.
+import NewsTabContent from '@/components/news/NewsTabContent';
+import { useNewsFeed } from '@/api/newsPublic';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 
 const ChevronIcon = ({ expanded }: { expanded: boolean }) => (
@@ -17,6 +28,10 @@ const ChevronIcon = ({ expanded }: { expanded: boolean }) => (
 );
 
 const BUILTIN_TABS = new Set<string>(['faq', 'rules', 'privacy', 'offer', 'loyalty']);
+
+// [Форк] Вкладка новостей. Она первая и выбрана по умолчанию, но только когда
+// новости реально есть — иначе «Информация» открывалась бы пустым экраном.
+const FORK_NEWS_TAB = 'news';
 
 // Rich sanitizer for custom InfoPage content (TipTap editor output with media)
 const ALLOWED_IFRAME_HOSTS = new Set([
@@ -232,6 +247,10 @@ function ReplacementFaqView({ items }: { items: FaqItem[] }) {
 export default function Info() {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<string>('faq');
+  // [Форк] Глубокие ссылки вида /info?tab=news (используется кнопкой «назад»
+  // из статьи и внешними ссылками).
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
   const locale = i18n.language.split('-')[0];
 
@@ -349,8 +368,12 @@ export default function Info() {
     refetchOnMount: 'always',
   });
 
+  const { data: newsFeed } = useNewsFeed();
+  const hasNews = (newsFeed?.items.length ?? 0) > 0;
+
   const tabs = useMemo(() => {
     const builtinTabs: Array<{ id: string; label: string; icon: React.FC; emoji?: string }> = [
+      ...(hasNews ? [{ id: FORK_NEWS_TAB, label: t('news.title'), icon: NewsIcon }] : []),
       { id: 'faq', label: t('info.faq'), icon: QuestionIcon },
       { id: 'rules', label: t('info.rules'), icon: DocumentIcon },
       { id: 'privacy', label: t('info.privacy'), icon: ShieldIcon },
@@ -371,7 +394,15 @@ export default function Info() {
     });
 
     return [...visibleBuiltinTabs, ...customTabs];
-  }, [visibility, tabReplacements, extraPages, locale, t]);
+  }, [visibility, tabReplacements, extraPages, locale, t, hasNews]);
+
+  // [Форк] ?tab=… из адреса перекрывает текущее состояние, пока пользователь
+  // сам не переключит вкладку.
+  useEffect(() => {
+    if (requestedTab && tabs.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab, tabs]);
 
   useEffect(() => {
     if (tabs.length === 0) return;
@@ -416,6 +447,11 @@ export default function Info() {
   };
 
   const renderContent = () => {
+    // [Форк] Вкладка новостей — не InfoPage, а живой список статей
+    if (activeTab === FORK_NEWS_TAB) {
+      return <NewsTabContent />;
+    }
+
     // Custom page tab — always render InfoPage content
     if (isCustomTab) {
       return renderInfoPageContent();

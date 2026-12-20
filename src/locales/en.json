@@ -6601,6 +6601,8 @@
     "readTime": "min read",
     "loadMore": "Load more",
     "noNews": "No news yet",
+    "important": "Important",
+    "dismissAlert": "Dismiss announcement",
     "backToHome": "Back",
     "views": "views",
     "admin": {

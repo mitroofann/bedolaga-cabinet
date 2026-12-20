@@ -38,6 +38,8 @@ import {
 
 import { MobileBottomNav } from './MobileBottomNav';
 import { AppHeader } from './AppHeader';
+// [Форк] Закреплённая новость над заголовком каждой страницы кабинета.
+import { FeaturedNewsAlertSlot } from '@/components/news/FeaturedNewsAlertSlot';
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -310,6 +312,7 @@ export function AppShell({ children, titleOverride, showLogo = true }: AppShellP
           просвет под панелью: фиксированные 112px в standalone iOS не хватало,
           и низ контента уходил под неё. */}
       <main className="mx-auto max-w-6xl py-6 pb-[calc(var(--mobile-nav-clearance)+0.5rem)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] lg:px-6 lg:pb-8">
+        <FeaturedNewsAlertSlot />
         {children}
       </main>
 
