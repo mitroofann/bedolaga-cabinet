@@ -117,8 +117,6 @@ export interface Subscription extends TrafficAccountingSummary {
   traffic_reset_mode?: string;
   /** Старая подписка (куплена в классике, тарифа нет, оператор на тарифах): продления и автоплатежа нет, только переход на тариф. */
   requires_tariff_selection?: boolean;
-  expire_free_until?: string | null;
-  expire_disabled_squads?: string[];
 }
 
 // Response wrapper for subscription status endpoint
