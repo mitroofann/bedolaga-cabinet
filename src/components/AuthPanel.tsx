@@ -8,7 +8,8 @@ import { authApi } from '../api/auth';
 import { isValidEmail } from '../utils/validation';
 import { brandingApi, type EmailAuthEnabled } from '../api/branding';
 import { getAndClearReturnUrl, isValidRedirectUrl, tokenStorage } from '../utils/token';
-import { getApiErrorMessage } from '../utils/api-error';
+import { getApiErrorCode, getApiErrorMessage } from '../utils/api-error';
+import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { isInTelegramWebApp, getTelegramInitData } from '../hooks/useTelegramSDK';
 import { closeMiniApp } from '@telegram-apps/sdk-react';
 import TelegramLoginButton from './TelegramLoginButton';
@@ -220,14 +221,17 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
     if (isAuthInitializing) return;
 
     const tryTelegramAuth = async () => {
-      const initData = getTelegramInitData();
-      if (!isInTelegramWebApp() || !initData) return;
+      const initialInitData = getTelegramInitData();
+      if (!isInTelegramWebApp() || !initialInitData) return;
 
       setIsTelegramWebApp(true);
       setIsLoading(true);
 
       const MAX_RETRIES = 1;
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        // Telegram may refresh launch credentials while we wait to retry after a
+        // rejected initData. Fall back to the initially captured value if it has not.
+        const initData = getTelegramInitData() || initialInitData;
         try {
           await loginWithTelegram(initData);
           navigate(getReturnUrl(), { replace: true });
@@ -254,8 +258,8 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
             continue;
           }
 
-          // Show backend error detail if available, otherwise generic message
-          setError(detail || t('auth.telegramRequired'));
+          // Show a localized backend error if available, otherwise a generic message.
+          setError(getLocalizedApiErrorMessage(err, t('auth.telegramRequired'), t));
         }
       }
 
@@ -349,10 +353,25 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
         return;
       }
 
-      if (status === 400 && detail.includes('already registered')) {
+      const code = getApiErrorCode(err);
+      if (status === 403 && code === 'email_auth_disabled') {
+        setError(
+          t(
+            'auth.emailAuthDisabled',
+            'Email sign-in is disabled. Use another available sign-in method.',
+          ),
+        );
+      } else if (status === 403 && code === 'registration_invite_required') {
+        setError(
+          t(
+            'auth.registrationInviteRequired',
+            'Registration is by invitation only. Ask the service administrator for an invitation.',
+          ),
+        );
+      } else if (status === 400 && detail.toLowerCase().includes('already registered')) {
         setError(t('auth.emailAlreadyRegistered', 'This email is already registered'));
       } else if (status === 401 || status === 403) {
-        if (detail.includes('verify your email')) {
+        if (detail.toLowerCase().includes('verify your email')) {
           setError(t('auth.emailNotVerified', 'Please verify your email first'));
         } else {
           setError(t('auth.invalidCredentials', 'Invalid email or password'));
@@ -360,7 +379,7 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
       } else if (status === 429) {
         setError(t('auth.tooManyAttempts', 'Too many attempts. Please try again later'));
       } else {
-        setError(detail || t('common.error'));
+        setError(getLocalizedApiErrorMessage(err, t('common.error'), t));
       }
     } finally {
       setIsLoading(false);
@@ -381,7 +400,7 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
       await authApi.forgotPassword(forgotPasswordEmail.trim());
       setForgotPasswordSent(true);
     } catch (err: unknown) {
-      setForgotPasswordError(getApiErrorMessage(err, t('common.error')));
+      setForgotPasswordError(getLocalizedApiErrorMessage(err, t('common.error'), t));
     } finally {
       setForgotPasswordLoading(false);
     }
@@ -437,7 +456,7 @@ export default function AuthPanel({ returnTo, initialMode, embedded = false }: A
                   await pendingConsentRetry(acceptedDocumentKeys);
                   setPendingConsentRetry(null);
                 } catch (err) {
-                  setError(getApiErrorMessage(err, t('common.error')));
+                  setError(getLocalizedApiErrorMessage(err, t('common.error'), t));
                 } finally {
                   setIsLoading(false);
                 }

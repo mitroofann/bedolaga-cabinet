@@ -1,3 +1,4 @@
+import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQueries, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
@@ -16,7 +17,9 @@ import PromoOffersSection from '../components/PromoOffersSection';
 import NewsSection from '../components/news/NewsSection';
 import SubscriptionCardActive from '../components/dashboard/SubscriptionCardActive';
 import SubscriptionCardExpired from '../components/dashboard/SubscriptionCardExpired';
+import { hasLegacySubscription } from '../utils/legacySubscription';
 import TrialOfferCard from '../components/dashboard/TrialOfferCard';
+import ReminderCards from '../components/dashboard/ReminderCards';
 import StatsGrid from '../components/dashboard/StatsGrid';
 import { giftApi } from '../api/gift';
 import PendingGiftCard from '../components/dashboard/PendingGiftCard';
@@ -26,7 +29,6 @@ import { API } from '../config/constants';
 import { ChevronRightIcon, StarIcon } from '@/components/icons';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { safeLocal } from '../utils/safeStorage';
-import { getApiErrorMessage } from '../utils/api-error';
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -151,7 +153,7 @@ export default function Dashboard() {
       refreshUser();
     },
     onError: (error: unknown) => {
-      setTrialError(getApiErrorMessage(error, t('common.error')));
+      setTrialError(getLocalizedApiErrorMessage(error, t('common.error'), t));
     },
   });
 
@@ -161,6 +163,10 @@ export default function Dashboard() {
     traffic_used_gb: number;
     traffic_used_percent: number;
     is_unlimited: boolean;
+    traffic_accounting_mode?: 'legacy' | 'managed';
+    traffic_remaining_gb?: number | null;
+    base_traffic_remaining_gb?: number | null;
+    next_traffic_refresh_at?: string | null;
   } | null>(null);
 
   const refreshTrafficMutation = useMutation({
@@ -170,6 +176,10 @@ export default function Dashboard() {
         traffic_used_gb: data.traffic_used_gb,
         traffic_used_percent: data.traffic_used_percent,
         is_unlimited: data.is_unlimited,
+        traffic_accounting_mode: data.traffic_accounting_mode,
+        traffic_remaining_gb: data.traffic_remaining_gb,
+        base_traffic_remaining_gb: data.base_traffic_remaining_gb,
+        next_traffic_refresh_at: data.next_traffic_refresh_at,
       });
       safeLocal.setItem(
         `traffic_refresh_ts_${subscription?.id ?? 'default'}`,
@@ -237,6 +247,9 @@ export default function Dashboard() {
   const hasActivePaid = (multiSubData?.subscriptions ?? []).some(
     (s) => !s.is_trial && (s.status === 'active' || s.status === 'limited'),
   );
+  // Старая подписка (без тарифа при включённых тарифах) в списке: «купить ещё»
+  // не предлагаем, её карточка ведёт на переход на тариф.
+  const hasLegacy = hasLegacySubscription(multiSubData?.subscriptions);
 
   // Show onboarding for new users after data loads
   useEffect(() => {
@@ -362,7 +375,7 @@ export default function Dashboard() {
       {isMultiTariff && multiSubData?.subscriptions && multiSubData.subscriptions.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-sm font-medium opacity-60">
+            <span className="text-sm font-medium text-dark-400">
               {t('dashboard.subscriptions', 'Подписки')}
             </span>
             <Link to="/subscriptions" className="text-xs text-accent-400 hover:underline">
@@ -389,7 +402,7 @@ export default function Dashboard() {
               {t('dashboard.showAll', 'Показать все')} ({multiSubData.subscriptions.length})
             </Link>
           )}
-          {hasActivePaid ? (
+          {hasLegacy ? null : hasActivePaid ? (
             <Link
               to="/subscription/purchase"
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
@@ -494,6 +507,9 @@ export default function Dashboard() {
           </div>
         </Link>
       )}
+
+      {/* Напоминания (админка → Напоминания) */}
+      <ReminderCards />
 
       {/* News Section */}
       <NewsSection />

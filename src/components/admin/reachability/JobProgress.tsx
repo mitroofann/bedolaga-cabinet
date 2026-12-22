@@ -1,10 +1,12 @@
+import { getReachabilityErrorMessage } from './reachabilityDisplay';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Job, reachabilityApi } from '@/api/reachability';
 import { Card } from '@/components/data-display';
 import { Button } from '@/components/primitives';
-import { getApiErrorMessage } from '@/utils/api-error';
+import { GeoResult } from './GeoResult';
+
 import { JobResult } from './JobResult';
 import { ProgressUnits } from './ProgressUnits';
 import { REACHABILITY_JOBS_KEY } from './jobsRefetch';
@@ -21,6 +23,7 @@ const HINT_KEY: Record<Job['kind'], string> = {
   probe: 'hintProbe',
   vless: 'hintVless',
   scan: 'hintScan',
+  geo: 'hintGeo',
 };
 
 function elapsedLabel(startedAt: string | null): string {
@@ -85,7 +88,7 @@ export function JobProgress({ jobId, onReset }: JobProgressProps) {
             {t('admin.reachability.progress.canLeave')}
           </p>
           <div className="mt-3">
-            <ProgressUnits job={job} />
+            {job.kind === 'geo' ? <GeoResult job={job} /> : <ProgressUnits job={job} />}
           </div>
           {canCancel && (
             <div className="mt-3 flex gap-2">
@@ -99,7 +102,9 @@ export function JobProgress({ jobId, onReset }: JobProgressProps) {
             </div>
           )}
           {cancel.error && (
-            <p className="mt-2 text-sm text-error-400">{getApiErrorMessage(cancel.error, '')}</p>
+            <p className="mt-2 text-sm text-error-400">
+              {getReachabilityErrorMessage(cancel.error, '', t)}
+            </p>
           )}
         </div>
       )}

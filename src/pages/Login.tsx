@@ -26,12 +26,16 @@ export default function Login() {
   }, [i18n]);
   const [logoLoaded, setLogoLoaded] = useState(() => isLogoPreloaded());
   const cachedBranding = useMemo(() => getCachedBranding(), []);
+  const [logoUrl, setLogoUrl] = useState<string | null>(() =>
+    cachedBranding ? brandingApi.getLogoUrl(cachedBranding) : null,
+  );
   const { data: branding } = useQuery<BrandingInfo>({
     queryKey: ['branding'],
     queryFn: async () => {
       const data = await brandingApi.getBranding();
       setCachedBranding(data);
       await preloadLogo(data);
+      setLogoUrl(brandingApi.getLogoUrl(data));
       return data;
     },
     staleTime: 60_000,
@@ -50,8 +54,23 @@ export default function Login() {
   });
   const appName = branding?.name || import.meta.env.VITE_APP_NAME || 'VPN';
   const appLogo = branding?.logo_letter || import.meta.env.VITE_APP_LOGO || 'V';
-  const logoUrl = branding?.has_custom_logo ? getLogoBlobUrl() : null;
   const referralCode = getPendingReferralCode();
+
+  useEffect(() => {
+    let active = true;
+    if (!branding?.has_custom_logo) {
+      setLogoUrl(null);
+      return;
+    }
+    // Cached branding can be rendered before the logo blob finishes loading.
+    // Update local state when preload completes, without waiting for user input.
+    void preloadLogo(branding).then(() => {
+      if (active) setLogoUrl(getLogoBlobUrl());
+    });
+    return () => {
+      active = false;
+    };
+  }, [branding]);
 
   useEffect(() => {
     document.title = appName;

@@ -1,3 +1,4 @@
+import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,8 @@ import { useAuthStore } from '../store/auth';
 import { useShallow } from 'zustand/shallow';
 import { consumeCampaignSlug, getPendingCampaignSlug } from '../utils/campaign';
 import { tokenStorage, isValidRedirectUrl } from '../utils/token';
-import { getApiErrorMessage } from '../utils/api-error';
+import { safeSession } from '../utils/safeStorage';
+
 import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function VerifyEmail() {
@@ -42,33 +44,28 @@ export default function VerifyEmail() {
       try {
         const campaignSlug = getPendingCampaignSlug();
         const response = await authApi.verifyEmail(token, campaignSlug);
+        consumeCampaignSlug();
         // Save tokens and log user in
         tokenStorage.setTokens(response.access_token, response.refresh_token);
         setTokens(response.access_token, response.refresh_token);
         setUser(response.user);
-        consumeCampaignSlug(campaignSlug);
         if (response.campaign_bonus) {
           useAuthStore.setState({ pendingCampaignBonus: response.campaign_bonus });
         }
         checkAdminStatus();
         setStatus('success');
-        // [Форк] Путь возврата после верификации. Приоритет: 1) return_to из
-        // ссылки письма (бэкенд подставляет его при регистрации с лендинга —
-        // работает и когда письмо открыто в другом табе/браузере, где
-        // sessionStorage исходного таба недоступен); 2) sessionStorage, куда
-        // AuthPanel пишет путь при регистрации в самом кабинете; 3) '/'.
+        // [Форк] Email may be opened in a new tab; prefer the validated return path
+        // embedded by backend, then the locally saved cabinet path, then `/`.
         const urlReturnTo = searchParams.get('return_to');
-        const savedReturnTo = sessionStorage.getItem('email_verification_return_to');
-        const returnToCandidate =
-          urlReturnTo && isValidRedirectUrl(urlReturnTo) ? urlReturnTo : null;
+        const savedReturnTo = safeSession.getItem('email_verification_return_to');
         const returnTo =
-          returnToCandidate ??
+          (urlReturnTo && isValidRedirectUrl(urlReturnTo) ? urlReturnTo : null) ??
           (savedReturnTo && isValidRedirectUrl(savedReturnTo) ? savedReturnTo : '/');
-        sessionStorage.removeItem('email_verification_return_to');
+        safeSession.removeItem('email_verification_return_to');
         redirectTimer = setTimeout(() => navigate(returnTo, { replace: true }), 1500);
       } catch (err: unknown) {
         setStatus('error');
-        setError(getApiErrorMessage(err, t('emailVerification.failed')));
+        setError(getLocalizedApiErrorMessage(err, t('emailVerification.failed'), t));
       }
     };
 

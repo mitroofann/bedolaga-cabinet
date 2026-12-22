@@ -65,7 +65,15 @@ export interface ServerInfo {
   country_code: string | null;
 }
 
+export interface TrafficAccountingSummary {
+  traffic_accounting_mode?: 'legacy' | 'managed';
+  traffic_remaining_gb?: number | null;
+  base_traffic_remaining_gb?: number | null;
+  next_traffic_refresh_at?: string | null;
+}
+
 export interface TrafficPurchase {
+  remaining_gb?: number | null;
   id: number;
   traffic_gb: number;
   expires_at: string;
@@ -74,7 +82,7 @@ export interface TrafficPurchase {
   progress_percent: number;
 }
 
-export interface Subscription {
+export interface Subscription extends TrafficAccountingSummary {
   id: number;
   status: string;
   is_trial: boolean;
@@ -107,9 +115,10 @@ export interface Subscription {
   tariff_id?: number;
   tariff_name?: string;
   traffic_reset_mode?: string;
-  // Free access window after subscription expiry (expire-squad feature)
-  expire_free_until?: string | null; // ISO datetime string
-  expire_disabled_squads?: string[]; // List of squad UUIDs that are disabled but accessible during free window
+  /** Старая подписка (куплена в классике, тарифа нет, оператор на тарифах): продления и автоплатежа нет, только переход на тариф. */
+  requires_tariff_selection?: boolean;
+  expire_free_until?: string | null;
+  expire_disabled_squads?: string[];
 }
 
 // Response wrapper for subscription status endpoint
@@ -119,7 +128,7 @@ export interface SubscriptionStatusResponse {
 }
 
 // Multi-tariff subscription list item (from GET /cabinet/subscriptions)
-export interface SubscriptionListItem {
+export interface SubscriptionListItem extends TrafficAccountingSummary {
   id: number;
   status: string;
   tariff_id: number | null;
@@ -135,6 +144,8 @@ export interface SubscriptionListItem {
   is_daily_paused?: boolean;
   autopay_enabled: boolean;
   connected_squads: string[] | null;
+  /** Старая подписка (куплена в классике, тарифа нет, оператор на тарифах): карточка ведёт на выбор тарифа. */
+  requires_tariff_selection?: boolean;
 }
 
 // Response from GET /cabinet/subscriptions (multi-tariff)
@@ -163,6 +174,8 @@ export interface RenewalOption {
   price_rubles: number;
   discount_percent: number;
   original_price_kopeks: number | null;
+  /** Период, отмеченный оператором как самый выгодный. */
+  is_highlighted?: boolean;
 }
 
 export interface TrafficPackage {
@@ -279,6 +292,8 @@ export interface TariffPeriod {
   extra_devices_cost_label?: string;
   base_tariff_price_kopeks?: number;
   base_tariff_price_label?: string;
+  /** Период, отмеченный оператором как самый выгодный. */
+  is_highlighted?: boolean;
 }
 
 export interface TariffServer {
@@ -290,11 +305,14 @@ export interface Tariff {
   id: number;
   name: string;
   description: string | null;
+  /** Тариф отмечен оператором как выгодный — выделяется в списке. */
+  is_highlighted?: boolean;
   tier_level: number;
   traffic_limit_gb: number;
   traffic_limit_label: string;
   is_unlimited_traffic: boolean;
   device_limit: number;
+  purchase_device_selection_supported?: boolean;
   base_device_limit?: number;
   extra_devices_count: number;
   servers_count: number;
@@ -329,6 +347,13 @@ export interface Tariff {
   daily_discount_percent?: number;
   original_price_per_day_kopeks?: number;
   custom_days_discount_percent?: number;
+  custom_days_pricing?: {
+    price_per_day_kopeks: number;
+    device_price_kopeks: number;
+    period_prices: Record<string, number>;
+    default_device_discount_percent: number;
+    discounts_by_days: Record<string, { period: number; devices: number }>;
+  };
   // Traffic reset
   traffic_reset_mode?: string;
   // Multi-tariff: already purchased by user
@@ -354,9 +379,15 @@ export interface TariffsPurchaseOptions {
   // автооплатой СБП» рядом с покупкой с баланса
   platega_recurrent_enabled?: boolean;
   lava_recurrent_enabled?: boolean;
+  cashera_recurrent_enabled?: boolean;
+  cispay_recurrent_enabled?: boolean;
+  payhot_recurrent_enabled?: boolean;
+  payhot_recurrent_methods?: ('card' | 'sbp')[];
 }
 
 export interface ClassicPurchaseOptions {
+  payhot_recurrent_enabled?: boolean;
+  payhot_recurrent_methods?: ('card' | 'sbp')[];
   sales_mode: 'classic';
   currency: string;
   balance_kopeks: number;
@@ -424,6 +455,7 @@ export interface Transaction {
 export interface PaymentMethodOption {
   id: string;
   name: string;
+  min_amount_kopeks?: number;
   description?: string | null;
 }
 
@@ -465,8 +497,10 @@ export interface ReferralInfo {
 export interface ReferralTerms {
   is_enabled: boolean;
   commission_percent: number;
-  /** Effective commission rate for the referral's first top-up, when exposed by the backend. */
+  /** Effective commission for the first top-up, when exposed by the backend. */
   first_payment_commission_percent?: number | null;
+  /** Per-top-up commission cap in kopeks; 0 means unlimited. */
+  max_commission_kopeks?: number;
   minimum_topup_kopeks: number;
   minimum_topup_rubles: number;
   first_topup_bonus_kopeks: number;
@@ -474,12 +508,6 @@ export interface ReferralTerms {
   inviter_bonus_kopeks: number;
   inviter_bonus_rubles: number;
   max_commission_payments: number;
-  /**
-   * [Форк] Потолок разовой процентной комиссии с одного пополнения реферала
-   * (REFERRAL_MAX_COMMISSION_KOPEKS). 0 — лимит выключен. Приходит только
-   * с новых версий бэкенда; старые поле не отдают — читаем через ?? 0.
-   */
-  max_commission_kopeks?: number;
   partner_section_visible?: boolean;
   /**
    * Under the `levels` scheme the flat fields above govern nothing: payouts come
@@ -757,6 +785,7 @@ export interface AppConfig {
 
 // Pending payment types
 export interface PendingPayment {
+  source?: 'provider' | 'landing';
   id: number;
   method: string;
   method_display: string;
@@ -822,6 +851,15 @@ export interface LavaRecurringInfo {
   redirect_url?: string | null;
 }
 
+export interface CasheraRecurringInfo {
+  status: string; // 'none' | 'PENDING' | 'ACTIVE' | 'PAST_DUE'
+  charge_days?: number;
+  interval?: string; // daily | weekly | monthly | yearly
+  amount_kopeks?: number;
+  next_charge_at?: string | null;
+  redirect_url?: string | null;
+}
+
 // Ticket notifications types
 export interface TicketNotification {
   id: number;
@@ -850,12 +888,15 @@ export interface TicketSettings {
   support_system_mode: string;
   cabinet_user_notifications_enabled: boolean;
   cabinet_admin_notifications_enabled: boolean;
+  /** Поля, закреплённые в .env: из кабинета их не изменить. */
+  env_locked?: string[];
 }
 
 // Payment method config types (admin)
 export interface PaymentMethodSubOptionInfo {
   id: string;
   name: string;
+  is_provider_enabled?: boolean;
 }
 
 export interface PaymentMethodConfig {
@@ -893,6 +934,8 @@ export interface LinkedProvider {
   provider: string;
   linked: boolean;
   identifier: string | null;
+  /** Email that unlinking forgets: it came from this provider and no password makes it a login. */
+  forgets_email?: string | null;
 }
 
 export interface LinkedProvidersResponse {

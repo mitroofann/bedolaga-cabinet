@@ -37,9 +37,12 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackgroundHost } from './components/backgrounds/BackgroundHost';
 import { PermissionRoute } from '@/components/auth/PermissionRoute';
+import { RemountOnParam } from '@/components/RemountOnParam';
 import { saveReturnUrl } from './utils/token';
+import { ScreenViewReporter } from './components/ScreenViewReporter';
 import { useAnalyticsCounters } from './hooks/useAnalyticsCounters';
 import { useSiteVerification } from './hooks/useSiteVerification';
+import { useDoneKey } from './hooks/useDoneKey';
 // Auth pages - load immediately (small)
 import Login from './pages/Login';
 import TelegramCallback from './pages/TelegramCallback';
@@ -50,18 +53,10 @@ import ResetPassword from './pages/ResetPassword';
 import PublicLegal from './pages/PublicLegal';
 import OAuthCallback from './pages/OAuthCallback';
 
-// Dashboard - load eagerly (default route, LCP-critical)
-// Custom fork: route "/" redirects to /subscriptions. Import kept untouched so
-// upstream edits here don't conflict; the route body is what the fork changes.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import Dashboard from './pages/Dashboard';
-// Custom fork: statement intentionally kept so upstream's `Dashboard` import
-// survives merges intact (route "/" redirects to /subscriptions instead).
-void Dashboard;
-
 // User pages - lazy load
 const Subscriptions = lazyWithRetry(() => import('./pages/Subscriptions'));
-const Subscription = lazyWithRetry(() => import('./pages/Subscription'));
+// Развилка простого и полного вида страницы подписки (оба экрана внутри ленивые).
+const SubscriptionScreen = lazyWithRetry(() => import('./pages/SubscriptionScreen'));
 const SubscriptionPurchase = lazyWithRetry(() => import('./pages/SubscriptionPurchase'));
 const Balance = lazyWithRetry(() => import('./pages/Balance'));
 const SavedCards = lazyWithRetry(() => import('./pages/SavedCards'));
@@ -145,6 +140,7 @@ const AdminPromoOfferSend = lazyWithRetry(() => import('./pages/AdminPromoOfferS
 const AdminReachability = lazyWithRetry(() => import('./pages/AdminReachability'));
 const AdminReachabilityHistory = lazyWithRetry(() => import('./pages/AdminReachabilityHistory'));
 const AdminReachabilityOther = lazyWithRetry(() => import('./pages/AdminReachabilityOther'));
+const AdminDpiChecker = lazyWithRetry(() => import('./pages/AdminDpiChecker'));
 const AdminRemnawave = lazyWithRetry(() => import('./pages/AdminRemnawave'));
 const AdminRemnawaveSquadDetail = lazyWithRetry(() => import('./pages/AdminRemnawaveSquadDetail'));
 const AdminEmailTemplates = lazyWithRetry(() => import('./pages/AdminEmailTemplates'));
@@ -157,6 +153,8 @@ const AdminUserDetail = lazyWithRetry(() => import('./pages/AdminUserDetail'));
 const AdminBroadcastDetail = lazyWithRetry(() => import('./pages/AdminBroadcastDetail'));
 const AdminPinnedMessages = lazyWithRetry(() => import('./pages/AdminPinnedMessages'));
 const AdminPinnedMessageCreate = lazyWithRetry(() => import('./pages/AdminPinnedMessageCreate'));
+const AdminReminders = lazyWithRetry(() => import('./pages/AdminReminders'));
+const AdminReminderEdit = lazyWithRetry(() => import('./pages/AdminReminderEdit'));
 const AdminChannelSubscriptions = lazyWithRetry(() => import('./pages/AdminChannelSubscriptions'));
 const AdminRoles = lazyWithRetry(() => import('./pages/AdminRoles'));
 const AdminRoleEdit = lazyWithRetry(() => import('./pages/AdminRoleEdit'));
@@ -176,7 +174,11 @@ const AdminNews = lazyWithRetry(() => import('./pages/AdminNews'));
 const AdminNewsCreate = lazyWithRetry(() => import('./pages/AdminNewsCreate'));
 
 // Info pages
-const InfoPageView = lazyWithRetry(() => import('./pages/InfoPageView'));
+const InfoPageViewPublic = lazyWithRetry(() =>
+  import('./pages/InfoPageView').then(({ default: Component }) => ({
+    default: () => <Component publicView />,
+  })),
+);
 const AdminInfoPages = lazyWithRetry(() => import('./pages/AdminInfoPages'));
 const AdminInfoPageEditor = lazyWithRetry(() => import('./pages/AdminInfoPageEditor'));
 const AdminLegalPages = lazyWithRetry(() => import('./pages/AdminLegalPages'));
@@ -201,7 +203,18 @@ function ProtectedRoute({
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  return withLayout ? <Layout>{children}</Layout> : <>{children}</>;
+  // След пользователя: каждый открытый экран уходит в «Активность» его карточки.
+  return withLayout ? (
+    <Layout>
+      <ScreenViewReporter />
+      {children}
+    </Layout>
+  ) : (
+    <>
+      <ScreenViewReporter />
+      {children}
+    </>
+  );
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
@@ -275,6 +288,8 @@ function App() {
   // Pulls site-verification tokens (Antilopay apay-tag etc.) from the bot
   // backend and injects matching <meta> tags into document.head.
   useSiteVerification();
+  // Клавиша «Готово» на экранной клавиатуре для всех полей, включая экран входа.
+  useDoneKey();
 
   return (
     <>
@@ -328,6 +343,14 @@ function App() {
           }
         />
         <Route
+          path="/buy/:slug"
+          element={
+            <LazyPage>
+              <QuickPurchase />
+            </LazyPage>
+          }
+        />
+        <Route
           path="/buy/:slug/flow"
           element={
             <ProtectedRoute withLayout={false}>
@@ -335,14 +358,6 @@ function App() {
                 <BulkaLandingFlow />
               </LazyPage>
             </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/buy/:slug"
-          element={
-            <LazyPage>
-              <QuickPurchase />
-            </LazyPage>
           }
         />
         <Route
@@ -359,7 +374,7 @@ function App() {
           path="/"
           element={
             <ProtectedRoute withLayout={false}>
-              {/* Custom fork: Dashboard hidden — redirect to /subscriptions. */}
+              {/* Custom fork: hide Dashboard/HomeScreen and open subscriptions by default. */}
               <Navigate to="/subscriptions" replace />
             </ProtectedRoute>
           }
@@ -379,7 +394,7 @@ function App() {
           element={
             <ProtectedRoute>
               <LazyPage>
-                <Subscription />
+                <SubscriptionScreen />
               </LazyPage>
             </ProtectedRoute>
           }
@@ -640,7 +655,7 @@ function App() {
           path="/info/:slug"
           element={
             <LazyPage>
-              <InfoPageView publicView />
+              <InfoPageViewPublic />
             </LazyPage>
           }
         />
@@ -835,6 +850,16 @@ function App() {
             <PermissionRoute permission="ban_system:read">
               <LazyPage>
                 <AdminBanSystem />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/dpichecker"
+          element={
+            <PermissionRoute permission="dpichecker:read">
+              <LazyPage>
+                <AdminDpiChecker />
               </LazyPage>
             </PermissionRoute>
           }
@@ -1117,7 +1142,9 @@ function App() {
           element={
             <PermissionRoute permission="partners:read">
               <LazyPage>
-                <AdminPartnerDetail />
+                <RemountOnParam name="userId">
+                  <AdminPartnerDetail />
+                </RemountOnParam>
               </LazyPage>
             </PermissionRoute>
           }
@@ -1307,7 +1334,9 @@ function App() {
           element={
             <PermissionRoute permission="users:read">
               <LazyPage>
-                <AdminUserDetail />
+                <RemountOnParam name="id">
+                  <AdminUserDetail />
+                </RemountOnParam>
               </LazyPage>
             </PermissionRoute>
           }
@@ -1348,6 +1377,36 @@ function App() {
             <PermissionRoute permission="pinned_messages:read">
               <LazyPage>
                 <AdminPinnedMessageCreate />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/reminders"
+          element={
+            <PermissionRoute permission="user_reminders:read">
+              <LazyPage>
+                <AdminReminders />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/reminders/create"
+          element={
+            <PermissionRoute permission="user_reminders:create">
+              <LazyPage>
+                <AdminReminderEdit />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/reminders/:id/edit"
+          element={
+            <PermissionRoute permission="user_reminders:edit">
+              <LazyPage>
+                <AdminReminderEdit />
               </LazyPage>
             </PermissionRoute>
           }

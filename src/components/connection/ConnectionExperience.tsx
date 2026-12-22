@@ -1,11 +1,13 @@
-import { useEffect, useCallback, useMemo, useRef } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { useSubscriptionMirror } from '@/hooks/useSubscriptionMirror';
+import { MirrorSelector } from '@/components/connection/MirrorSelector';
+import { mirrorAppConfig } from '@/utils/subscriptionMirrors';
 import { openLink as sdkOpenLink } from '@telegram-apps/sdk-react';
 import { subscriptionApi } from '@/api/subscription';
 import { useTelegramSDK } from '@/hooks/useTelegramSDK';
-import { useHaptic } from '@/platform';
 import { SettingsIcon } from '@/components/icons';
 import { resolveTemplate, hasTemplates } from '@/utils/templateEngine';
 import { openAppScheme } from '@/utils/openAppScheme';
@@ -27,26 +29,37 @@ export function ConnectionExperience({ subscriptionId, onGoBack }: ConnectionExp
   const user = useAuthStore((state) => state.user);
   const isAdmin = useAuthStore((state) => state.isAdmin);
   const { isTelegramWebApp } = useTelegramSDK();
-  const { impact: hapticImpact } = useHaptic();
-  const hapticRef = useRef(hapticImpact);
-  hapticRef.current = hapticImpact;
 
   const {
-    data: appConfig,
+    data: canonicalAppConfig,
     isLoading,
     error,
   } = useQuery<AppConfig>({
-    queryKey: ['appConfig', subscriptionId],
+    queryKey: ['appConfig', subscriptionId, user?.id],
     queryFn: () => subscriptionApi.getAppConfig(subscriptionId),
   });
   const { data: connectionLink, isLoading: isConnectionLinkLoading } = useQuery({
-    queryKey: ['connectionLink', subscriptionId],
+    queryKey: ['connectionLink', subscriptionId, user?.id],
     queryFn: () => subscriptionApi.getConnectionLink(subscriptionId),
     retry: false,
     staleTime: 0,
   });
 
-  const qrConnectionUrl = useMemo(
+  const mirrorSelection = useSubscriptionMirror(
+    connectionLink,
+    canonicalAppConfig?.subscriptionUrl ?? null,
+    canonicalAppConfig?.hideLink,
+  );
+  const appConfig = useMemo(() => {
+    if (!canonicalAppConfig || !mirrorSelection.selectedId) return canonicalAppConfig;
+    return mirrorAppConfig(
+      canonicalAppConfig,
+      canonicalAppConfig.subscriptionUrl,
+      mirrorSelection.url,
+    );
+  }, [canonicalAppConfig, mirrorSelection.selectedId, mirrorSelection.url]);
+
+  const canonicalQrConnectionUrl = useMemo(
     () =>
       resolveConnectionUrlForUi({
         mode: connectionLink?.connect_mode,
@@ -56,10 +69,13 @@ export function ConnectionExperience({ subscriptionId, onGoBack }: ConnectionExp
         happCryptLink: connectionLink?.happ_cryptolink,
         happCryptoLink: connectionLink?.happ_crypto_link,
         happLink: connectionLink?.happ_link,
-        fallbackUrl: appConfig?.subscriptionUrl,
+        fallbackUrl: canonicalAppConfig?.subscriptionUrl,
       }),
-    [appConfig?.subscriptionUrl, connectionLink],
+    [canonicalAppConfig?.subscriptionUrl, connectionLink],
   );
+  const qrConnectionUrl = mirrorSelection.selectedId
+    ? mirrorSelection.url
+    : canonicalQrConnectionUrl;
 
   const handleGoBack = useCallback(() => {
     if (onGoBack) onGoBack();
@@ -210,6 +226,7 @@ export function ConnectionExperience({ subscriptionId, onGoBack }: ConnectionExp
   return (
     <InstallationGuide
       appConfig={appConfig}
+      mirrorSelector={<MirrorSelector selection={mirrorSelection} />}
       onOpenDeepLink={openDeepLink}
       isTelegramWebApp={isTelegramWebApp}
       onGoBack={handleGoBack}

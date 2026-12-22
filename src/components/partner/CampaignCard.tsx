@@ -54,17 +54,12 @@ export function CampaignCard({ campaign }: CampaignCardProps) {
 
   const botKey = `${campaign.id}-bot`;
   const webKey = `${campaign.id}-web`;
-  const saleKey = `${campaign.id}-sale`;
-  const trialKey = `${campaign.id}-trial`;
-  const landingKey = `${campaign.id}-landing`;
-
   const linkRow = (url: string, label: string, key: string) => (
-    <div>
+    <div key={key}>
       <div className="mb-1 text-xs font-medium text-dark-500">{label}</div>
       <div className="flex items-center gap-2">
-        <input type="text" readOnly value={url} className="input flex-1 text-xs" />
+        <input type="text" readOnly value={url} className="input min-w-0 flex-1 text-xs" />
         <button
-          type="button"
           onClick={() => handleCopy(url, key)}
           className={`btn-primary shrink-0 px-3 py-2.5 ${
             copiedLink === key ? 'bg-success-500 hover:bg-success-500' : ''
@@ -141,11 +136,19 @@ export function CampaignCard({ campaign }: CampaignCardProps) {
       )}
 
       {campaign.sale_url &&
-        linkRow(campaign.sale_url, t('referral.partner.campaignLinks.sale'), saleKey)}
+        linkRow(campaign.sale_url, t('referral.partner.campaignLinks.sale'), `${campaign.id}-sale`)}
       {campaign.trial_url &&
-        linkRow(campaign.trial_url, t('referral.partner.campaignLinks.trial'), trialKey)}
+        linkRow(
+          campaign.trial_url,
+          t('referral.partner.campaignLinks.trial'),
+          `${campaign.id}-trial`,
+        )}
       {campaign.landing_url &&
-        linkRow(campaign.landing_url, t('referral.partner.campaignLinks.landing'), landingKey)}
+        linkRow(
+          campaign.landing_url,
+          t('referral.partner.campaignLinks.landing'),
+          `${campaign.id}-landing`,
+        )}
       {campaign.deep_link &&
         linkRow(campaign.deep_link, t('referral.partner.campaignLinks.bot'), botKey)}
       {campaign.web_link &&

@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { UseMutationResult } from '@tanstack/react-query';
-import { SanitizedHtml } from '../common/SanitizedHtml';
+import type { UseMutationResult } from '@tanstack/react-query';
 import type { TrialInfo } from '../../types';
 import { useCurrency } from '../../hooks/useCurrency';
 import { useTheme } from '../../hooks/useTheme';
@@ -128,11 +127,9 @@ export default function TrialOfferCard({
       <h2 className="mb-1.5 text-[22px] font-bold tracking-tight text-dark-50">
         {isFree ? t('dashboard.trialOffer.freeTitle') : t('dashboard.trialOffer.paidTitle')}
       </h2>
-      <SanitizedHtml
-        as="p"
-        className="mb-5 text-sm text-dark-50/40"
-        html={isFree ? t('dashboard.trialOffer.freeDesc') : t('dashboard.trialOffer.paidDesc')}
-      />
+      <p className="mb-5 text-sm text-dark-400">
+        {isFree ? t('dashboard.trialOffer.freeDesc') : t('dashboard.trialOffer.paidDesc')}
+      </p>
 
       {/* Price tag for paid trial */}
       {!isFree && trialInfo.price_rubles > 0 && (
@@ -158,29 +155,27 @@ export default function TrialOfferCard({
         </div>
       )}
 
-      {/* Trial stats — временно отключено */}
-      {false && (
-        <div className="mb-7 flex justify-center gap-8">
-          {[
-            { value: String(trialInfo.duration_days), label: t('subscription.trial.days') },
-            {
-              value: trialInfo.traffic_limit_gb === 0 ? '∞' : String(trialInfo.traffic_limit_gb),
-              label: t('common.units.gb'),
-            },
-            {
-              value: trialInfo.device_limit === 0 ? '∞' : String(trialInfo.device_limit),
-              label: t('subscription.trial.devices'),
-            },
-          ].map((stat, i) => (
-            <div key={i} className="text-center">
-              <div className="text-4xl font-extrabold leading-none tracking-tight text-dark-50">
-                {stat.value}
-              </div>
-              <div className="mt-1 text-xs font-medium text-dark-50/30">{stat.label}</div>
+      {/* Trial stats */}
+      <div className="mb-7 flex justify-center gap-8">
+        {[
+          { value: String(trialInfo.duration_days), label: t('subscription.trial.days') },
+          {
+            value: trialInfo.traffic_limit_gb === 0 ? '∞' : String(trialInfo.traffic_limit_gb),
+            label: t('common.units.gb'),
+          },
+          {
+            value: trialInfo.device_limit === 0 ? '∞' : String(trialInfo.device_limit),
+            label: t('subscription.trial.devices'),
+          },
+        ].map((stat, i) => (
+          <div key={i} className="text-center">
+            <div className="text-4xl font-extrabold leading-none tracking-tight text-dark-50">
+              {stat.value}
             </div>
-          ))}
-        </div>
-      )}
+            <div className="mt-1 text-xs font-medium text-dark-400">{stat.label}</div>
+          </div>
+        ))}
+      </div>
 
       {/* Balance info for paid trial */}
       {!isFree && trialInfo.price_rubles > 0 && (
@@ -189,11 +184,13 @@ export default function TrialOfferCard({
           style={{ background: g.innerBg, border: `1px solid ${g.innerBorder}` }}
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm text-dark-50/40">{t('balance.currentBalance')}</span>
+            <span className="text-sm text-dark-400">{t('balance.currentBalance')}</span>
             <span
               className={`font-display text-sm font-semibold ${canAfford ? 'text-success-400' : 'text-warning-400'}`}
             >
-              {formatAmount(balanceRubles)} {currencySymbol}
+              {formatAmount(balanceRubles)}
+              {'\u00A0'}
+              {currencySymbol}
             </span>
           </div>
           {!canAfford && (

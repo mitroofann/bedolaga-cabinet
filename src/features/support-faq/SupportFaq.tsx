@@ -192,8 +192,8 @@ export function SupportFaq() {
     isLoading: legacyLoading,
     isError: legacyError,
   } = useQuery({
-    queryKey: ['faq-pages'],
-    queryFn: infoApi.getFaqPages,
+    queryKey: ['faq-pages', locale],
+    queryFn: () => infoApi.getFaqPages(locale),
     enabled: !replacementsLoading && !replacementsError && !replacementSlug,
     staleTime: 60_000,
   });

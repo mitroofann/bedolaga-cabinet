@@ -1,10 +1,11 @@
+import { getReachabilityErrorMessage } from './reachabilityDisplay';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { JobKind, ReachabilityStatus } from '@/api/reachability';
+import type { GeoPreview, JobKind, ReachabilityStatus } from '@/api/reachability';
 import { useNativeDialog } from '@/platform/hooks/useNativeDialog';
 import { useNotify } from '@/platform/hooks/useNotify';
-import { getApiErrorMessage } from '@/utils/api-error';
+
 import { REACHABILITY_JOBS_KEY } from './jobsRefetch';
 import type { LaunchAdapter, LaunchPreview } from './launchAdapters';
 import { type LaunchSummary, formatList, launchSummary } from './launchSummary';
@@ -27,8 +28,10 @@ export interface LaunchState {
   cost: number | null;
   balance: number | null;
   balanceAfter: number | null;
-  /** Оценка времени пачки из превью; у одиночной задачи нет. */
+  /** Оценка времени: у пачки — из превью, у GEO — из прогноза сервиса; у остальных нет. */
   eta: number | null;
+  /** GEO: числа сервиса из расчёта; у остальных видов null. */
+  geo: GeoPreview | null;
   /** Почему запускать нельзя; null — можно. */
   blocker: string | null;
   isPricing: boolean;
@@ -80,7 +83,7 @@ export function useLaunch<B, R>(
       onStarted(result);
     },
     onError: (error) =>
-      notify.error(getApiErrorMessage(error, t('admin.reachability.progress.failed'))),
+      notify.error(getReachabilityErrorMessage(error, t('admin.reachability.progress.failed'), t)),
   });
 
   const targetsCount = body ? adapter.targetsCount(body) : 0;
@@ -90,17 +93,26 @@ export function useLaunch<B, R>(
   const cost = preview.data?.cost_kopeks ?? null;
   const balance = preview.data?.balance_kopeks ?? status?.balance_kopeks ?? null;
   const balanceAfter = cost !== null && balance !== null ? balance - cost : null;
+  const geo = preview.data?.geo ?? null;
+  const eta =
+    adapter.kind === 'geo'
+      ? geo?.estimated_sec
+        ? Math.max(1, Math.ceil(geo.estimated_sec / 60))
+        : null
+      : (preview.data?.estimated_minutes ?? null);
 
   let blocker: string | null = null;
   if (!body || targetsCount === 0) blocker = t('admin.reachability.launch.noTargets');
-  else if (unitsCount === 0) blocker = t('admin.reachability.launch.noUnitsChosen');
+  // Симок у GEO нет: города и провайдеры выбирает сервис.
+  else if (adapter.kind !== 'geo' && unitsCount === 0)
+    blocker = t('admin.reachability.launch.noUnitsChosen');
   else if (busy)
     blocker = t(busy.key, {
       ...busy.options,
       kind: t(`admin.reachability.kinds.${String(busy.options?.kind ?? adapter.kind)}`),
     });
   else if (preview.isError)
-    blocker = `${t('admin.reachability.launch.previewFailed')}: ${getApiErrorMessage(preview.error, '')}`;
+    blocker = `${t('admin.reachability.launch.previewFailed')}: ${getReachabilityErrorMessage(preview.error, '', t)}`;
   else if (preview.data && preview.data.units_resolved.length === 0)
     blocker = t('admin.reachability.launch.noUnits');
   else if (limit > 0 && cost !== null && cost > limit)
@@ -125,10 +137,12 @@ export function useLaunch<B, R>(
           list: formatList(summary.targets, listed, more),
         },
       ),
-      t('admin.reachability.launch.confirmUnits', {
-        count: summary.units.length,
-        list: formatList(summary.units, listed, more),
-      }),
+      adapter.kind === 'geo'
+        ? t('admin.reachability.geo.launch.confirmCities', { count: geo?.n_nodes ?? 0 })
+        : t('admin.reachability.launch.confirmUnits', {
+            count: summary.units.length,
+            list: formatList(summary.units, listed, more),
+          }),
       summary.exact
         ? t('admin.reachability.launch.confirmPrice', { price })
         : t('admin.reachability.launch.confirmEstimate', { price }),
@@ -179,7 +193,8 @@ export function useLaunch<B, R>(
     cost,
     balance,
     balanceAfter,
-    eta: preview.data?.estimated_minutes ?? null,
+    eta,
+    geo,
     blocker,
     isPricing,
     isPending: create.isPending,

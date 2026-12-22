@@ -11,7 +11,7 @@ import { partnerApi } from '../api/partners';
 import { withdrawalApi } from '../api/withdrawals';
 import { CampaignCard } from '../components/partner/CampaignCard';
 import { PartnerReferralTerms } from '../components/partner/PartnerReferralTerms';
-import { useWholeAmount } from '../components/referral/ReferralPromoBanner';
+import { ReferralPromoBanner, useWholeAmount } from '../components/referral/ReferralPromoBanner';
 import { useCurrency } from '../hooks/useCurrency';
 import { StatCard } from '@/components/stats';
 import { PageSkeleton, Skeleton } from '@/components/ui/skeleton';
@@ -265,14 +265,14 @@ export function ProgrammeTerms({ terms }: { terms: ReferralTerms }) {
   const { t } = useTranslation();
   const { currencySymbol } = useCurrency();
   const formatWhole = useWholeAmount();
+  const currencyAmount = (rubAmount: number) => `${formatWhole(rubAmount)} ${currencySymbol}`;
+  const maxCommissionKopeks = terms.max_commission_kopeks ?? 0;
   const isTiers = terms.levels_mode === 'tiers';
   const levels = terms.levels ?? [];
   // Строки-описания остаются запасным путём: они приходят из того же источника
   // и покрывают старый сервер, который ещё не отдаёт разбор по частям.
   const fallbackLines = terms.level_descriptions ?? [];
   const progress = tierProgressText(terms, t);
-  // [Форк] Потолок комиссии (0 — выключен или старый бэкенд без поля).
-  const maxCommissionKopeks = terms.max_commission_kopeks ?? 0;
 
   return (
     <div className="bento-card">
@@ -284,11 +284,10 @@ export function ProgrammeTerms({ terms }: { terms: ReferralTerms }) {
         <p className="mt-1 text-sm text-dark-400">
           {isTiers ? t('referral.terms.modeTiers') : t('referral.terms.modeChain')}
         </p>
-        {/* [Форк] Акция «Пригласи друга» — теми же цифрами, что платит бот. */}
         {maxCommissionKopeks > 0 && (
           <p className="mt-3 text-sm font-medium text-dark-200">
             {t('referral.promo.title', {
-              max: `${formatWhole(maxCommissionKopeks / 100)} ${currencySymbol}`,
+              max: currencyAmount(maxCommissionKopeks / 100),
             })}
           </p>
         )}
@@ -376,12 +375,11 @@ export function ProgrammeTerms({ terms }: { terms: ReferralTerms }) {
         <p className="text-sm text-dark-400">{t('referral.terms.noLevels')}</p>
       )}
 
-      {/* [Форк] Потолок комиссии с одного пополнения — в общем стиле карточки. */}
       {maxCommissionKopeks > 0 && (
         <p className="mt-4 text-sm text-dark-300">
           {t('referral.terms.maxCommission')}:{' '}
           <span className="font-medium text-dark-100">
-            {formatWhole(maxCommissionKopeks / 100)} {currencySymbol}
+            {currencyAmount(maxCommissionKopeks / 100)}
           </span>
         </p>
       )}
@@ -418,6 +416,7 @@ export default function Referral() {
   const navigate = useNavigate();
   const { currencySymbol, formatPositive, formatWithCurrency } = useCurrency();
   const formatWhole = useWholeAmount();
+  const currencyAmount = (rubAmount: number) => `${formatWhole(rubAmount)} ${currencySymbol}`;
   const queryClient = useQueryClient();
   const [copiedLink, setCopiedLink] = useState<'cabinet' | 'bot' | null>(null);
   const [rewardChoiceError, setRewardChoiceError] = useState<string | null>(null);
@@ -482,7 +481,11 @@ export default function Referral() {
   // section is gated only by the admin visibility flag.
   const withdrawalVisible = terms?.partner_section_visible !== false;
 
-  const { data: withdrawalBalance } = useQuery({
+  const {
+    data: withdrawalBalance,
+    isPending: withdrawalBalancePending,
+    isError: withdrawalBalanceFailed,
+  } = useQuery({
     queryKey: ['withdrawal-balance'],
     queryFn: withdrawalApi.getBalance,
     enabled: withdrawalVisible,
@@ -493,6 +496,25 @@ export default function Referral() {
     queryFn: withdrawalApi.getHistory,
     enabled: withdrawalVisible,
   });
+
+  /*
+   * Выключенный вывод показывать нечем: сервер обнуляет всю статистику, кнопка
+   * навсегда серая, а под ней стоит служебная фраза «Функция вывода
+   * реферального баланса отключена». Бот в этом случае просто не рисует кнопку —
+   * кабинет теперь тоже убирает весь раздел.
+   *
+   * Кроме одного случая: заявки, поданные до выключения, никуда не деваются и
+   * остаются видны — иначе человек потеряет из виду деньги, которые ещё в
+   * обработке. Пока ответ не пришёл, раздела нет вовсе: иначе «История выводов»
+   * успевает мигнуть у того, кому вывод вообще не положен. Если ответ не пришёл
+   * совсем, показываем как раньше — молча прятать чужие деньги хуже.
+   */
+  const withdrawalEnabled = withdrawalBalance?.is_withdrawal_enabled ?? withdrawalBalanceFailed;
+  /* Строго «знаем, что выключен»: пока ответа нет, текст не должен дёргаться. */
+  const withdrawalTurnedOff = withdrawalBalance?.is_withdrawal_enabled === false;
+  const hasWithdrawalHistory = (withdrawalHistory?.items?.length ?? 0) > 0;
+  const withdrawalSectionVisible =
+    withdrawalVisible && !withdrawalBalancePending && (withdrawalEnabled || hasWithdrawalHistory);
 
   // Withdrawal cancel mutation
   const cancelWithdrawalMutation = useMutation({
@@ -542,7 +564,6 @@ export default function Referral() {
 
     const showNewUserBonus = terms.first_topup_bonus_kopeks > 0;
     const showInviterBonus = terms.inviter_bonus_kopeks > 0;
-    // [Форк] Потолок комиссии (0 — выключен или старый бэкенд без поля).
     const maxCommissionKopeks = terms.max_commission_kopeks ?? 0;
     const cardCount =
       2 +
@@ -559,21 +580,18 @@ export default function Referral() {
     return (
       <div className="bento-card">
         <h2 className="mb-4 text-lg font-semibold text-dark-100">{t('referral.terms.title')}</h2>
-        {/* [Форк] Акция «Пригласи друга» сразу под заголовком, теми же цифрами,
-            что платит бот. Показываем только когда есть потолок — иначе обещали
-            бы сумму, которой не существует. */}
         {maxCommissionKopeks > 0 && (
           <div className="mb-4">
             <p className="text-sm font-medium text-dark-200">
               {t('referral.promo.title', {
-                max: `${formatWhole(maxCommissionKopeks / 100)} ${currencySymbol}`,
+                max: currencyAmount(maxCommissionKopeks / 100),
               })}
             </p>
-            <p className="mt-1 text-sm leading-snug text-dark-400 whitespace-pre-line">
+            <p className="mt-1 whitespace-pre-line text-sm leading-snug text-dark-400">
               {t('referral.promo.description', {
                 percent: terms.first_payment_commission_percent ?? terms.commission_percent,
-                minTopup: `${formatWhole(terms.minimum_topup_rubles)} ${currencySymbol}`,
-                maxCommission: `${formatWhole(maxCommissionKopeks / 100)} ${currencySymbol}`,
+                minTopup: currencyAmount(terms.minimum_topup_rubles),
+                maxCommission: `${currencyAmount(maxCommissionKopeks / 100)}`,
               })}
             </p>
           </div>
@@ -587,14 +605,14 @@ export default function Referral() {
           />
           <StatCard
             label={t('referral.terms.minTopup')}
-            value={`${formatWhole(terms.minimum_topup_rubles)} ${currencySymbol}`}
+            value={currencyAmount(terms.minimum_topup_rubles)}
             icon={<BanknotesIcon className="h-5 w-5" />}
             tone="neutral"
           />
           {maxCommissionKopeks > 0 && (
             <StatCard
               label={t('referral.terms.maxCommission')}
-              value={`${formatWhole(maxCommissionKopeks / 100)} ${currencySymbol}`}
+              value={currencyAmount(maxCommissionKopeks / 100)}
               icon={<PercentIcon className="h-5 w-5" />}
               tone="neutral"
             />
@@ -767,7 +785,7 @@ export default function Referral() {
                   type="text"
                   readOnly
                   value={botReferralLink}
-                  className="input flex-1 text-sm"
+                  className="input min-w-0 flex-1 text-sm"
                 />
                 <button
                   onClick={() => copyLink(botReferralLink, 'bot')}
@@ -790,12 +808,19 @@ export default function Referral() {
               {t('referral.cabinetLink')}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input type="text" readOnly value={referralLink} className="input flex-1 text-sm" />
-              <div className="flex gap-2">
+              <input
+                type="text"
+                readOnly
+                value={referralLink}
+                className="input min-w-0 flex-1 text-sm"
+              />
+              {/* На телефоне кнопки делят ряд поровну: в своих размерах
+                  «Поделиться» вылезала за поле на 360. */}
+              <div className="grid grid-cols-2 gap-2 sm:flex">
                 <button
                   onClick={() => copyLink(referralLink, 'cabinet')}
                   disabled={!referralLink}
-                  className={`btn-primary shrink-0 px-4 ${
+                  className={`btn-primary min-w-0 shrink-0 px-4 ${
                     copiedLink === 'cabinet' ? 'bg-success-500 hover:bg-success-500' : ''
                   } ${!referralLink ? 'cursor-not-allowed opacity-50' : ''}`}
                 >
@@ -807,7 +832,7 @@ export default function Referral() {
                 <button
                   onClick={shareLink}
                   disabled={!referralLink}
-                  className={`btn-secondary flex shrink-0 items-center px-4 ${
+                  className={`btn-secondary flex min-w-0 shrink-0 items-center justify-center px-4 ${
                     !referralLink ? 'cursor-not-allowed opacity-50' : ''
                   }`}
                 >
@@ -829,7 +854,10 @@ export default function Referral() {
       {isPartner && partnerStatus?.partner_terms ? (
         <PartnerReferralTerms terms={partnerStatus.partner_terms} />
       ) : (
-        programTerms
+        <>
+          {terms && <ReferralPromoBanner terms={terms} />}
+          {programTerms}
+        </>
       )}
 
       {/* Reward Settings */}
@@ -861,10 +889,11 @@ export default function Referral() {
             {referralList.items.map((ref) => (
               <div
                 key={ref.id}
-                className="flex items-center justify-between rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
+                // Ник без пробелов выталкивал бейдж статуса за карточку.
+                className="flex items-center justify-between gap-3 rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
               >
-                <div>
-                  <div className="font-medium text-dark-100">
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-dark-100 [overflow-wrap:anywhere]">
                     {ref.first_name || ref.username || t('referral.anonymousUser', { id: ref.id })}
                   </div>
                   <div className="mt-0.5 text-xs text-dark-500">
@@ -872,9 +901,9 @@ export default function Referral() {
                   </div>
                 </div>
                 {ref.has_paid ? (
-                  <span className="badge-success">{t('referral.status.paid')}</span>
+                  <span className="badge-success shrink-0">{t('referral.status.paid')}</span>
                 ) : (
-                  <span className="badge-neutral">{t('referral.status.pending')}</span>
+                  <span className="badge-neutral shrink-0">{t('referral.status.pending')}</span>
                 )}
               </div>
             ))}
@@ -899,10 +928,12 @@ export default function Referral() {
             {earnings.items.map((earning) => (
               <div
                 key={earning.id}
-                className="flex items-center justify-between rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
+                // Начисление бывает длинным («+1 234,56 ₽ + 90 дн. «Тариф»»): оно
+                // занимает не больше половины строки и переносится, имя — остаток.
+                className="flex items-start justify-between gap-3 rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
               >
-                <div>
-                  <div className="text-dark-100">
+                <div className="min-w-0 flex-1">
+                  <div className="text-dark-100 [overflow-wrap:anywhere]">
                     {earning.referral_first_name ||
                       earning.referral_username ||
                       t('referral.anonymousReferral')}
@@ -914,7 +945,9 @@ export default function Referral() {
                     • {new Date(earning.created_at).toLocaleDateString(i18n.language)}
                   </div>
                 </div>
-                <div className="font-semibold text-success-400">{formatEarning(earning)}</div>
+                <div className="min-w-0 max-w-[55%] text-right font-semibold text-success-400">
+                  {formatEarning(earning)}
+                </div>
               </div>
             ))}
           </div>
@@ -935,7 +968,13 @@ export default function Referral() {
                 {t('referral.partner.becomePartner')}
               </h2>
               <p className="mt-1 text-sm text-dark-400">
-                {t('referral.partner.becomePartnerDesc')}
+                {/* Обещать вывод заработка, когда вывод выключен, нельзя: заявку
+                    подадут ради того, чего не будет. */}
+                {t(
+                  withdrawalTurnedOff
+                    ? 'referral.partner.becomePartnerDescNoWithdrawal'
+                    : 'referral.partner.becomePartnerDesc',
+                )}
               </p>
               <button
                 onClick={() => navigate('/referral/partner/apply')}
@@ -994,9 +1033,11 @@ export default function Referral() {
                 })}
               </p>
             </div>
-            <a href="#withdrawal-section" className="btn-secondary hidden px-4 sm:flex">
-              {t('referral.withdrawal.goToWithdrawal')}
-            </a>
+            {withdrawalSectionVisible && (
+              <a href="#withdrawal-section" className="btn-secondary hidden px-4 sm:flex">
+                {t('referral.withdrawal.goToWithdrawal')}
+              </a>
+            )}
           </div>
         </div>
       )}
@@ -1008,12 +1049,13 @@ export default function Referral() {
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-error-500/10 text-error-400">
               <ExclamationIcon className="h-8 w-8" />
             </div>
-            <div className="flex-1">
+            {/* Ссылка в комментарии администратора распирала колонку — обрезался заголовок. */}
+            <div className="min-w-0 flex-1">
               <h2 className="text-lg font-semibold text-dark-100">
                 {t('referral.partner.rejected')}
               </h2>
               {partnerStatus?.latest_application?.admin_comment && (
-                <p className="mt-1 text-sm text-dark-300">
+                <p className="mt-1 text-sm text-dark-300 [overflow-wrap:anywhere]">
                   {partnerStatus.latest_application.admin_comment}
                 </p>
               )}
@@ -1052,10 +1094,10 @@ export default function Referral() {
 
       {/* ==================== Withdrawal Section ==================== */}
 
-      {withdrawalVisible && (
+      {withdrawalSectionVisible && (
         <div id="withdrawal-section" className="space-y-6">
           {/* Withdrawal Balance Card */}
-          {withdrawalBalance && (
+          {withdrawalEnabled && withdrawalBalance && (
             <div className="bento-card">
               <div className="mb-4 flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-500/10 text-accent-400">
@@ -1138,14 +1180,18 @@ export default function Referral() {
                 {withdrawalHistory.items.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-dark-700/30 bg-dark-800/30 p-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-dark-100">
+                      {/* Сумма и статус не рвутся внутри себя: не влезли рядом —
+                          статус уходит строкой ниже, а не «₽» и полбейджа. */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="whitespace-nowrap font-medium text-dark-100">
                           {formatWithCurrency(item.amount_rubles)}
                         </span>
-                        <span className={getWithdrawalStatusBadge(item.status)}>
+                        <span
+                          className={`whitespace-nowrap ${getWithdrawalStatusBadge(item.status)}`}
+                        >
                           {t(`referral.withdrawal.status.${item.status}`, item.status)}
                         </span>
                       </div>
@@ -1161,14 +1207,16 @@ export default function Referral() {
                         )}
                       </div>
                       {item.admin_comment && (
-                        <div className="mt-1 text-xs text-dark-400">{item.admin_comment}</div>
+                        <div className="mt-1 text-xs text-dark-400 [overflow-wrap:anywhere]">
+                          {item.admin_comment}
+                        </div>
                       )}
                     </div>
                     {item.status === 'pending' && (
                       <button
                         onClick={() => cancelWithdrawalMutation.mutate(item.id)}
                         disabled={cancelWithdrawalMutation.isPending}
-                        className="ml-3 shrink-0 text-sm text-error-400 transition-colors hover:text-error-300"
+                        className="btn-secondary shrink-0 px-3 py-1.5 text-sm text-error-400 hover:text-error-300"
                       >
                         {t('common.cancel')}
                       </button>

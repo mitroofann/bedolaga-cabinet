@@ -55,10 +55,11 @@ export function ReferralPromoBanner({
   const percent = terms?.first_payment_commission_percent ?? terms?.commission_percent ?? 0;
   const minTopupRubles = (terms?.minimum_topup_kopeks ?? 0) / 100;
 
+  const currencyAmount = (rubAmount: number) => `${formatWhole(rubAmount)} ${currencySymbol}`;
   const description = t('referral.promo.description', {
     percent,
-    minTopup: `${formatWhole(minTopupRubles)} ${currencySymbol}`,
-    maxCommission: `${formatWhole(maxRubles)} ${currencySymbol}`,
+    minTopup: currencyAmount(minTopupRubles),
+    maxCommission: currencyAmount(maxRubles),
   });
 
   return (
@@ -80,7 +81,7 @@ export function ReferralPromoBanner({
           <GiftIcon className="h-5 w-5" />
         </div>
         <div className="text-[15px] font-semibold text-dark-100">
-          {t('referral.promo.title', { max: `${formatWhole(maxRubles)} ${currencySymbol}` })}
+          {t('referral.promo.title', { max: currencyAmount(maxRubles) })}
         </div>
       </div>
       <p className="mt-1 text-sm leading-snug text-dark-400 whitespace-pre-line">{description}</p>

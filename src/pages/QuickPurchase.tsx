@@ -1,3 +1,8 @@
+import PaymentPhoneInput, {
+  requiresPaymentPhone,
+  isValidPaymentPhone,
+} from '@/components/PaymentPhoneInput';
+import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams } from 'react-router';
@@ -5,7 +10,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { fireAnalyticsEvent, getYandexCid } from '../hooks/useAnalyticsCounters';
 import { motion, AnimatePresence } from 'framer-motion';
+import DOMPurify from 'dompurify';
 import { landingApi } from '../api/landings';
+import { pickBestValue } from '../utils/bestValue';
+import { BestValueBadge, bestValueFrame } from '../components/subscription/BestValueBadge';
 import {
   brandingApi,
   getLogoBlobUrl,
@@ -14,6 +22,8 @@ import {
   preloadLogo,
 } from '../api/branding';
 import { setFavicon, letterFaviconDataUri, roundedFaviconDataUri } from '../utils/favicon';
+import { TrialBlock } from '../features/landing-trial';
+import { BulkaSalesFlow } from '../components/landings/bulka/BulkaSalesFlow';
 import type {
   LandingConfig,
   LandingTariff,
@@ -25,13 +35,16 @@ import {
   BackgroundRenderer,
   StaticBackgroundRenderer,
 } from '../components/backgrounds/BackgroundRenderer';
-import { CheckCircleIcon, CheckIcon, DevicesIcon, DownloadIcon } from '@/components/icons';
+import {
+  CheckCircleIcon,
+  CheckIcon,
+  DevicesIcon,
+  DownloadIcon,
+  WarningCircleIcon,
+} from '@/components/icons';
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import { SanitizedHtml } from '../components/common/SanitizedHtml';
-import { TrialBlock } from '../features/landing-trial';
-import { BulkaSalesFlow } from '../components/landings/bulka/BulkaSalesFlow';
 import { cn } from '../lib/utils';
-import { getApiErrorMessage } from '../utils/api-error';
+
 import { getPendingCampaignSlug } from '../utils/campaign';
 import { readContactPrefill, stripContactFromUrl } from '../utils/contactPrefill';
 import { formatPrice } from '../utils/format';
@@ -85,19 +98,7 @@ function ErrorState({ message }: { message: string }) {
     <div className="flex min-h-dvh items-center justify-center bg-dark-950 px-4">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-error-500/10">
-          <svg
-            className="h-8 w-8 text-error-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"
-            />
-          </svg>
+          <WarningCircleIcon className="h-8 w-8 text-error-400" />
         </div>
         <h2 className="text-lg font-semibold text-dark-50">{t('landing.error', 'Error')}</h2>
         <p className="text-sm text-dark-300">{message}</p>
@@ -282,22 +283,23 @@ function TariffCard({
       aria-checked={isSelected}
       onClick={onSelect}
       className={cn(
-        'relative flex w-full flex-col rounded-2xl border p-5 text-start transition-all duration-200',
-        isSelected
-          ? 'border-accent-500/50 bg-accent-500/5 ring-1 ring-accent-500/25'
-          : 'border-dark-800/50 bg-dark-900/50 hover:border-dark-700/50 hover:bg-dark-800/30',
+        'relative flex w-full flex-col rounded-2xl p-5 text-start transition-all duration-200',
+        tariff.is_highlighted
+          ? cn(bestValueFrame(isSelected), isSelected ? 'bg-accent-500/5' : 'bg-dark-900/50')
+          : isSelected
+            ? 'border border-accent-500/50 bg-accent-500/5 ring-1 ring-accent-500/25'
+            : 'border border-dark-800/50 bg-dark-900/50 hover:border-dark-700/50 hover:bg-dark-800/30',
       )}
     >
+      {/* Отметка оператора первой строкой, как в покупке и продлении: этот тариф
+          выбран сразу — подпись объясняет почему. */}
+      {tariff.is_highlighted && <BestValueBadge className="mb-3 self-start" />}
       {/* Header */}
-      <div className="mb-3 flex items-start justify-between">
-        <div>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h3 className="text-base font-semibold text-dark-50">{tariff.name}</h3>
           {tariff.description && (
-            <SanitizedHtml
-              as="p"
-              html={tariff.description}
-              className="mt-0.5 text-xs text-dark-400"
-            />
+            <p className="mt-0.5 text-xs text-dark-400">{tariff.description}</p>
           )}
         </div>
         <div
@@ -432,6 +434,27 @@ function PaymentMethodCard({
   );
 }
 
+function SanitizedHtml({ html, className }: { html: string; className?: string }) {
+  const sanitized = useMemo(() => {
+    const clean = DOMPurify.sanitize(html, {
+      ALLOWED_TAGS: ['p', 'a', 'strong', 'em', 'b', 'i', 'br', 'span', 'ul', 'ol', 'li'],
+      ALLOWED_ATTR: ['href', 'target', 'rel'],
+    });
+    // Enforce rel="noopener noreferrer" and target="_blank" on all links
+    const container = document.createElement('div');
+    container.innerHTML = clean;
+    container.querySelectorAll('a').forEach((a) => {
+      a.setAttribute('rel', 'noopener noreferrer');
+      a.setAttribute('target', '_blank');
+    });
+    return container.innerHTML;
+  }, [html]);
+
+  return (
+    <div className={cn('break-words', className)} dangerouslySetInnerHTML={{ __html: sanitized }} />
+  );
+}
+
 function SummaryCard({
   config,
   selectedTariff,
@@ -440,6 +463,7 @@ function SummaryCard({
   isSubmitting,
   canSubmit,
   stickyPayButton = false,
+  focusPaymentPhone = false,
   submitError,
   onSubmit,
 }: {
@@ -450,6 +474,7 @@ function SummaryCard({
   isSubmitting: boolean;
   canSubmit: boolean;
   stickyPayButton?: boolean;
+  focusPaymentPhone?: boolean;
   submitError: string | null;
   onSubmit: () => void;
 }) {
@@ -557,7 +582,9 @@ function SummaryCard({
               type="button"
               onClick={() => {
                 if (!canSubmit || isSubmitting) {
-                  const el = document.getElementById('contact-input');
+                  const el = focusPaymentPhone
+                    ? document.querySelector<HTMLInputElement>('[data-payment-phone]')
+                    : document.getElementById('contact-input');
                   if (el) {
                     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     el.classList.add('!border-error-500', '!ring-2', '!ring-error-500/50');
@@ -600,7 +627,9 @@ function SummaryCard({
           type="button"
           onClick={() => {
             if (!canSubmit || isSubmitting) {
-              const el = document.getElementById('contact-input');
+              const el = focusPaymentPhone
+                ? document.querySelector<HTMLInputElement>('[data-payment-phone]')
+                : document.getElementById('contact-input');
               if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 el.classList.add('!border-error-500', '!ring-2', '!ring-error-500/50');
@@ -775,11 +804,7 @@ export default function QuickPurchase() {
     retry: 1,
   });
 
-  // Public branding — drives the favicon on this standalone landing page.
-  // The cabinet's useBranding hook is auth-gated and AppShell-only, so a public
-  // landing would otherwise keep the empty index.html favicon. The branding
-  // endpoint is public; logo is preloaded as a blob to keep the backend URL out
-  // of the DOM (same pattern as the authenticated app).
+  // Public branding drives the favicon on this standalone landing page.
   const { data: branding } = useQuery({
     queryKey: ['branding'],
     queryFn: async () => {
@@ -802,7 +827,6 @@ export default function QuickPurchase() {
       return;
     }
     let cancelled = false;
-    // Round the custom logo like the header tile instead of a hard square.
     roundedFaviconDataUri(logoUrl).then((rounded) => {
       if (!cancelled) setFavicon(rounded || logoUrl);
     });
@@ -871,6 +895,11 @@ export default function QuickPurchase() {
   const [giftMessage, setGiftMessage] = useState('');
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
   const [selectedSubOption, setSelectedSubOption] = useState<string | null>(null);
+  const [paymentPhone, setPaymentPhone] = useState('');
+  const needsPaymentPhone = requiresPaymentPhone(selectedMethod, selectedSubOption);
+  useEffect(() => {
+    setPaymentPhone('');
+  }, [selectedMethod, selectedSubOption]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const redirectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -904,18 +933,29 @@ export default function QuickPurchase() {
     );
   }, [config, selectedPeriodDays]);
 
-  // Auto-select first tariff, period, method on config load
+  // Тариф по умолчанию: отмеченный оператором как выгодный, иначе первый по
+  // счёту. Считается один раз на оба эффекта ниже — они срабатывают в одном
+  // проходе, и разойдись они в выборе, победил бы второй.
+  const defaultTariff = useMemo(
+    () => pickBestValue(visibleTariffs) ?? visibleTariffs[0],
+    [visibleTariffs],
+  );
+
+  // Auto-select tariff, period, method on config load. Отмеченные оператором
+  // выгодные тариф и период выбираются сразу, вместо первого по счёту и самого
+  // короткого периода; период берётся у того же тарифа, что выбран.
   useEffect(() => {
     if (!config) return;
 
-    // Auto-select first period from all available periods
+    // Auto-select the best-value period, else the first of all available
     if (allPeriods.length > 0 && selectedPeriodDays === null) {
-      setSelectedPeriodDays(allPeriods[0].days);
+      const best = pickBestValue(defaultTariff?.periods);
+      setSelectedPeriodDays(best?.days ?? allPeriods[0].days);
     }
 
-    // Auto-select first visible tariff
-    if (visibleTariffs.length > 0 && selectedTariffId === null) {
-      setSelectedTariffId(visibleTariffs[0].id);
+    // Auto-select the best-value visible tariff, else the first one
+    if (defaultTariff && selectedTariffId === null) {
+      setSelectedTariffId(defaultTariff.id);
     }
 
     if (config.payment_methods.length > 0 && selectedMethod === null) {
@@ -927,16 +967,16 @@ export default function QuickPurchase() {
         setSelectedSubOption(null);
       }
     }
-  }, [config, allPeriods, visibleTariffs, selectedTariffId, selectedPeriodDays, selectedMethod]);
+  }, [config, allPeriods, defaultTariff, selectedTariffId, selectedPeriodDays, selectedMethod]);
 
-  // When period changes, auto-select first visible tariff if current is hidden
+  // When period changes, auto-select the default tariff if current is hidden
   useEffect(() => {
-    if (!visibleTariffs.length) return;
+    if (!defaultTariff) return;
     const currentVisible = visibleTariffs.find((tariff) => tariff.id === selectedTariffId);
     if (!currentVisible) {
-      setSelectedTariffId(visibleTariffs[0].id);
+      setSelectedTariffId(defaultTariff.id);
     }
-  }, [visibleTariffs, selectedTariffId]);
+  }, [defaultTariff, visibleTariffs, selectedTariffId]);
 
   // SEO: set document title. Fall back to the landing's own title when no
   // dedicated meta_title is set — otherwise the tab keeps the static
@@ -1013,11 +1053,21 @@ export default function QuickPurchase() {
 
   // Validation
   const canSubmit = useMemo(() => {
+    if (needsPaymentPhone && !isValidPaymentPhone(paymentPhone)) return false;
     if (!selectedTariffId || !selectedPeriodDays || !selectedMethod) return false;
     if (!isValidContact(contactValue)) return false;
     if (isGift && !isValidContact(giftRecipient)) return false;
     return true;
-  }, [selectedTariffId, selectedPeriodDays, selectedMethod, contactValue, isGift, giftRecipient]);
+  }, [
+    selectedTariffId,
+    selectedPeriodDays,
+    selectedMethod,
+    contactValue,
+    isGift,
+    giftRecipient,
+    needsPaymentPhone,
+    paymentPhone,
+  ]);
 
   // Purchase mutation
   const purchaseMutation = useMutation({
@@ -1028,9 +1078,10 @@ export default function QuickPurchase() {
       redirectTimeoutRef.current = setTimeout(() => setIsSubmitting(false), 5000);
     },
     onError: (err) => {
-      const msg = getApiErrorMessage(
+      const msg = getLocalizedApiErrorMessage(
         err,
         t('landing.purchaseError', 'Something went wrong. Please try again.'),
+        t,
       );
       setSubmitError(msg);
       setIsSubmitting(false);
@@ -1059,6 +1110,7 @@ export default function QuickPurchase() {
       contact_type: detectContactType(contactValue),
       contact_value: contactValue.trim(),
       payment_method: paymentMethod,
+      ...(needsPaymentPhone ? { payment_phone: paymentPhone.trim() } : {}),
       language: i18n.language,
       is_gift: isGift,
       referrer: safeSession.getItem('landing_referrer') || undefined,
@@ -1109,7 +1161,11 @@ export default function QuickPurchase() {
 
   // Error state
   if (error || !config) {
-    const errMsg = getApiErrorMessage(error, t('landing.notFound', 'Landing page not found'));
+    const errMsg = getLocalizedApiErrorMessage(
+      error,
+      t('landing.notFound', 'Landing page not found'),
+      t,
+    );
     return <ErrorState message={errMsg} />;
   }
 
@@ -1165,7 +1221,7 @@ export default function QuickPurchase() {
           )}
         </AnimatePresence>
 
-        {/* Trial offer (isolated feature) — shown only when the backend enables it */}
+        {/* Trial offer (isolated feature), when enabled by the backend. */}
         {config.trial?.enabled && (
           <div className="mb-8">
             <TrialBlock slug={slug!} config={config} trial={config.trial} autofocus={trialIntent} />
@@ -1279,6 +1335,11 @@ export default function QuickPurchase() {
                     />
                   ))}
                 </div>
+                {needsPaymentPhone && (
+                  <div className="mt-4">
+                    <PaymentPhoneInput value={paymentPhone} onChange={setPaymentPhone} />
+                  </div>
+                )}
               </div>
             )}
           </motion.div>
@@ -1300,6 +1361,11 @@ export default function QuickPurchase() {
               currentPrice={currentPrice}
               isSubmitting={isSubmitting}
               canSubmit={canSubmit}
+              focusPaymentPhone={
+                needsPaymentPhone &&
+                !isValidPaymentPhone(paymentPhone) &&
+                isValidContact(contactValue)
+              }
               submitError={submitError}
               onSubmit={handleSubmit}
               stickyPayButton={config?.sticky_pay_button}

@@ -406,7 +406,7 @@ export function BulkaCheckout({ slug, initialIntent }: BulkaCheckoutProps) {
                       <div className="landing-tariff-card__price mt-4">
                         <span className="text-sm text-dark-400">за {selectedPeriodDays} дней</span>
                         <span className="text-xl font-bold text-dark-50">
-                          {formatAmount(selectedItemPeriod.price_kopeks / 100, 0)} {currencySymbol}
+                          {formatAmount(selectedItemPeriod.price_kopeks / 100, 0)} {currencySymbol}
                         </span>
                       </div>
                     )}
@@ -515,7 +515,7 @@ export function BulkaCheckout({ slug, initialIntent }: BulkaCheckoutProps) {
               ? 'Создаём оплату…'
               : priceKopeks === null
                 ? 'Выберите условия'
-                : `Перейти к оплате · ${formatAmount(priceKopeks / 100, 0)} ${currencySymbol}`}
+                : `Перейти к оплате · ${formatAmount(priceKopeks / 100, 0)} ${currencySymbol}`}
           </button>
           <p className="landing-payment-reassurance">
             После подтверждения оплаты доступ активируется автоматически. На следующем шаге покажем
