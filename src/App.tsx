@@ -50,6 +50,15 @@ import ResetPassword from './pages/ResetPassword';
 import PublicLegal from './pages/PublicLegal';
 import OAuthCallback from './pages/OAuthCallback';
 
+// Dashboard - load eagerly (default route, LCP-critical)
+// Custom fork: route "/" redirects to /subscriptions. Import kept untouched so
+// upstream edits here don't conflict; the route body is what the fork changes.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import Dashboard from './pages/Dashboard';
+// Custom fork: statement intentionally kept so upstream's `Dashboard` import
+// survives merges intact (route "/" redirects to /subscriptions instead).
+void Dashboard;
+
 // User pages - lazy load
 const Subscriptions = lazyWithRetry(() => import('./pages/Subscriptions'));
 const Subscription = lazyWithRetry(() => import('./pages/Subscription'));
@@ -346,9 +355,15 @@ function App() {
         />
 
         {/* Protected routes */}
-        {/* Custom fork: Dashboard hidden — `/` redirects to /subscriptions.
-            Upstream Dashboard component left intact for future merges. */}
-        <Route path="/" element={<Navigate to="/subscriptions" replace />} />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute withLayout={false}>
+              {/* Custom fork: Dashboard hidden — redirect to /subscriptions. */}
+              <Navigate to="/subscriptions" replace />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/subscriptions"
           element={

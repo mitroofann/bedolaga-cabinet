@@ -368,19 +368,8 @@ export default function Info() {
     refetchOnMount: 'always',
   });
 
-  const { data: newsFeed, isError: newsError, error: newsErrorObj } = useNewsFeed();
+  const { data: newsFeed } = useNewsFeed();
   const hasNews = (newsFeed?.items.length ?? 0) > 0;
-  // Временная диагностика, см. FeaturedNewsAlertSlot.
-  useEffect(() => {
-    if (newsError) console.warn('[fork:news] Info: /cabinet/news failed', newsErrorObj);
-    else if (newsFeed)
-      console.info(
-        '[fork:news] Info: items',
-        newsFeed.items.length,
-        'categories',
-        newsFeed.categories,
-      );
-  }, [newsFeed, newsError, newsErrorObj]);
 
   const tabs = useMemo(() => {
     const builtinTabs: Array<{ id: string; label: string; icon: React.FC; emoji?: string }> = [

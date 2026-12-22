@@ -12,6 +12,28 @@ import { SubscriptionIcon, WalletIcon, UsersIcon, ChatIcon, WheelIcon } from './
 import { ChartBarIcon, ShieldIcon } from '@/components/icons';
 import { useAuthStore } from '@/store/auth';
 
+/** [Форк] Пункт меню — нужен только для билдера админского набора ниже. */
+type NavItem = {
+  path: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+/**
+ * [Форк] Меню для админов: 5-й слот отдаётся под вход в админку.
+ * Показывается везде, не только внутри /admin — быстрый переход с любой страницы.
+ * Вынесено из компонента, чтобы merge с апстримом не задевал тело MobileBottomNav.
+ */
+function buildAdminItems(t: (key: string) => string): NavItem[] {
+  return [
+    { path: '/subscriptions', label: t('nav.subscription'), icon: SubscriptionIcon },
+    { path: '/balance', label: t('nav.balance'), icon: WalletIcon },
+    { path: '/admin/sales-stats', label: t('admin.nav.salesStatsShort'), icon: ChartBarIcon },
+    { path: '/admin/tickets', label: t('admin.nav.tickets'), icon: ChatIcon },
+    { path: '/admin', label: t('admin.nav.title'), icon: ShieldIcon },
+  ];
+}
+
 interface MobileBottomNavProps {
   isKeyboardOpen: boolean;
   /** Открыто выезжающее меню шапки: у него есть все те же пункты, панель поверх него лишняя. */
@@ -52,7 +74,7 @@ export function MobileBottomNav({
   //   - Wheel wins (operator opted in as a deliberate brand moment)
   //   - Referral falls back to the hamburger drawer
   // When only one of them is enabled, that one fills the slot.
-  const coreItems = [
+  const coreItems: NavItem[] = [
     // Custom fork: «Главная» hidden — `/` redirects to /subscriptions.
     { path: '/subscriptions', label: t('nav.subscription'), icon: SubscriptionIcon },
     { path: '/balance', label: t('nav.balance'), icon: WalletIcon },
@@ -64,15 +86,9 @@ export function MobileBottomNav({
     { path: '/support', label: t('nav.support'), icon: ChatIcon },
   ];
 
-  // [Форк] Меню для админов: 5-й слот отдаётся под вход в админку.
-  // Показывается везде, не только внутри /admin — быстрый переход с любой страницы.
-  const adminItems = [
-    { path: '/subscriptions', label: t('nav.subscription'), icon: SubscriptionIcon },
-    { path: '/balance', label: t('nav.balance'), icon: WalletIcon },
-    { path: '/admin/sales-stats', label: t('admin.nav.salesStatsShort'), icon: ChartBarIcon },
-    { path: '/admin/tickets', label: t('admin.nav.tickets'), icon: ChatIcon },
-    { path: '/admin', label: t('admin.nav.title'), icon: ShieldIcon },
-  ];
+  // [Форк] Подмена набора пунктов — единственная строка в теле компонента,
+  // которую трогает форк: апстрим-правки coreItems и JSX остаются нетронутыми.
+  const navItems = isAdmin ? buildAdminItems(t) : coreItems;
 
   const handleNavClick = () => {
     haptic.impact('light');
@@ -101,7 +117,7 @@ export function MobileBottomNav({
       }}
     >
       <div className="flex justify-around">
-        {(isAdmin ? adminItems : coreItems).map((item) => (
+        {navItems.map((item) => (
           <Link
             key={item.path}
             to={item.path}
